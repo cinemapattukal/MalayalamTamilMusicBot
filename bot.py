@@ -1,0 +1,107 @@
+
+import os, json, threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
+
+BOT_TOKEN = os.getenv("BOT_TOKEN", "YOUR_BOT_TOKEN_HERE")
+ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))  # Ningalude Telegram user ID
+SONGS_FILE = "songs.json"
+
+def load_songs():
+    if not os.path.exists(SONGS_FILE):
+        return []
+    with open(SONGS_FILE, encoding="utf-8") as f:
+        return json.load(f)
+
+def save_songs(songs):
+    with open(SONGS_FILE, "w", encoding="utf-8") as f:
+        json.dump(songs, f, ensure_ascii=False, indent=2)
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    kb = [[InlineKeyboardButton("🎵 Songs List", callback_data="songs:0")]]
+    await update.message.reply_text("🎧 Music Bot\n\nSongs kanan button click cheyyu 👇", reply_markup=InlineKeyboardMarkup(kb))
+
+async def songs_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    page = int(query.data.split(":")[1])
+    songs = load_songs()
+    if not songs:
+        await query.message.reply_text("Songs onnum add cheythittilla.")
+        return
+    per_page = 10
+    start_i = page * per_page
+    page_songs = songs[start_i:start_i+per_page]
+    kb = [[InlineKeyboardButton(f"🎵 {s['title']}", callback_data=f"song:{s['id']}")] for s in page_songs]
+    nav = []
+    if page > 0:
+        nav.append(InlineKeyboardButton("⬅️ Prev", callback_data=f"songs:{page-1}"))
+    if start_i + per_page < len(songs):
+        nav.append(InlineKeyboardButton("Next ➡️", callback_data=f"songs:{page+1}"))
+    if nav:
+        kb.append(nav)
+    await query.message.reply_text(f"🎵 Songs ({len(songs)})\nOro song click cheythal Download link kittum 👇", reply_markup=InlineKeyboardMarkup(kb))
+
+async def song_detail(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    song_id = int(query.data.split(":")[1])
+    song = next((s for s in load_songs() if s["id"] == song_id), None)
+    if not song:
+        await query.message.reply_text("Song kandilla.")
+        return
+    caption = (f"🎵 *{song['title']}*\n"
+               f"🎬 Album/Movie: {song.get('album','-')}\n"
+               f"🎤 Artist: {song.get('artist','-')}\n"
+               f"🎼 Music Director: {song.get('music','-')}")
+    kb = [
+        [InlineKeyboardButton("⬇️ Download Song", url=song["download_url"])],
+        [InlineKeyboardButton("⬅️ Back to Songs", callback_data="songs:0")],
+    ]
+    if song.get("image_url"):
+        await query.message.reply_photo(photo=song["image_url"], caption=caption, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(kb))
+    else:
+        await query.message.reply_text(caption, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(kb))
+
+# Admin mathram: /addsong Title | Album | Artist | Music Director | Image Link | Download Link
+async def addsong(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if ADMIN_ID and update.effective_user.id != ADMIN_ID:
+        await update.message.reply_text("Admin mathrame song add cheyyan pattu.")
+        return
+    text = update.message.text.replace("/addsong", "", 1).strip()
+    parts = [p.strip() for p in text.split("|")]
+    if len(parts) != 6:
+        await update.message.reply_text("Format:\n/addsong Title | Album | Artist | Music Director | Image Link | Download Link")
+        return
+    songs = load_songs()
+    new_id = max([s["id"] for s in songs], default=0) + 1
+    songs.append({"id": new_id, "title": parts[0], "album": parts[1], "artist": parts[2], "music": parts[3], "image_url": parts[4], "download_url": parts[5]})
+    save_songs(songs)
+    await update.message.reply_text(f"✅ Song add cheythu: {parts[0]}")
+
+async def myid(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(f"Ningalude Telegram ID: {update.effective_user.id}")
+
+
+def keep_alive():
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200); self.end_headers(); self.wfile.write(b"Music Bot Running")
+        def log_message(self, *a): pass
+    HTTPServer(("0.0.0.0", int(os.getenv("PORT","10000"))), H).serve_forever()
+
+def main():
+    threading.Thread(target=keep_alive, daemon=True).start()
+    app = Application.builder().token(BOT_TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("songs", start))
+    app.add_handler(CommandHandler("addsong", addsong))
+    app.add_handler(CommandHandler("myid", myid))
+    app.add_handler(CallbackQueryHandler(songs_list, pattern=r"^songs:"))
+    app.add_handler(CallbackQueryHandler(song_detail, pattern=r"^song:"))
+    print("Bot running...")
+    app.run_polling()
+
+if __name__ == "__main__":
+    main()

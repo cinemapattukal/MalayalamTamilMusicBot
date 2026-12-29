@@ -1,0 +1,20 @@
+[
+  {
+    "id": 1,
+    "title": "Sample Song 1",
+    "album": "Movie Name",
+    "artist": "Artist Name",
+    "music": "Music Director",
+    "image_url": "https://example.com/cover1.jpg",
+    "download_url": "https://example.com/song1.mp3"
+  },
+  {
+    "id": 2,
+    "title": "Sample Song 2",
+    "album": "Movie Name",
+    "artist": "Artist Name",
+    "music": "Music Director",
+    "image_url": "https://example.com/cover2.jpg",
+    "download_url": "https://example.com/song2.mp3"
+  }
+]
